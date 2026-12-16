@@ -2,6 +2,91 @@
 
 ---
 
+## [2.0.5] — Correção para vídeos do YouTube com restrição de idade (EJS)
+
+### Corrigido
+- Vídeos do YouTube com restrição de idade ou autenticados por cookies deixam de falhar com `Requested format is not available`: o backend agora detecta automaticamente runtimes JavaScript instalados (`deno`, `node`, `bun`, `quickjs`) e habilita o resolvedor de desafios EJS (`yt-dlp[default]` + `remote_components: ["ejs:github"]`)
+- Mensagem clara em português quando falta autenticação em vídeo com restrição de idade
+- `gerenciar_servico_silencioso.ps1` agora garante a presença do pacote `yt-dlp-ejs` ao sincronizar o ambiente local
+
+---
+
+## [2.0.4] — Mensagem clara para links temporários
+
+### Alterado
+- Quando a origem recusa um link de mídia temporário, a interface explica o motivo em vez de exibir o link inteiro como erro
+- Assinaturas e IP desses links são ocultados nas mensagens de erro, e o link deixa de ser gravado no `backend.log`
+
+---
+
+## [2.0.3] — Correção do aviso de conclusão
+
+### Corrigido
+- Downloads normais (vídeo e MP3) não anunciam mais "Concluído" quando apenas a primeira faixa termina: o aviso só aparece com o arquivo final pronto
+
+---
+
+## [2.0.2] — Correção do modo Premiere (H.264)
+
+### Corrigido
+- O arquivo `_premiere.mp4` agora é sempre H.264 + AAC (antes só trocava o container, podendo sair em AV1/VP9/Opus)
+- Na resolução escolhida, dá preferência ao H.264 + AAC oferecido pela origem e copia sem perda; recodifica apenas o que for incompatível (ex.: YouTube acima de 1080p)
+- Falha na conversão agora aparece na interface, inclusive em playlists, em vez de "concluído"
+- A interface não anuncia mais "concluído" antes do fim da conversão, e mostra o percentual dela
+- `_premiere.mp4` só aparece na pasta depois de pronto e conferido
+
+---
+
+## [2.0.1] — Correção da inicialização automática
+
+### Corrigido
+- Extensão ficava **Offline** (e sem seletor de pasta) após ligar o PC: o Windows recusava executar o Python de dentro do Google Drive durante o login, e o iniciador desistia na primeira falha, sem log
+- O servidor silencioso agora roda de uma cópia em `%LOCALAPPDATA%\YTDL`, com ambiente Python próprio e as mesmas versões do `.venv` do projeto
+- O iniciador tenta até 20 vezes, confirma a resposta em `/health` e registra tudo em `launcher.log`
+- O instalador só informa sucesso quando o servidor realmente responde
+
+### Alterado
+- A extensão avisa quando o servidor está desligado, em vez de culpar o seletor de pasta/arquivo
+- Após editar `app.py`/`index.html` ou atualizar o `yt-dlp`, é preciso executar `instalar_inicializacao_automatica.bat` de novo
+- `remover_inicializacao_automatica.bat` também remove a cópia local do servidor
+
+---
+
+## [2.0.0] — Visual Material You (Google Chrome) + Instalador Automático Portável
+
+### Adicionado
+- **Visual nativo do Google Chrome (Material You)** no pop-up e ícones da extensão (`extension/`):
+  - Paleta *Dark Slate Material You* alinhada ao Chrome + adaptação automática para Modo Claro (`prefers-color-scheme`) com alternância manual
+  - Botões e seletor de modo em pílula (`rounded-full`), cards suaves e tipografia nativa do sistema
+  - Ícones da barra redesenhados no padrão azul Material You (`#a8c7fa` / `#062e6f` quando ativo)
+- **Instalador completo de 1 clique para outros PCs (`instalar_tudo_windows.bat` + `setup_completo.ps1`):**
+  - Instala automaticamente Python 3 e FFmpeg via `winget` caso não existam na máquina de destino
+  - Cria/recria `.venv` local, instala dependências, ativa a inicialização silenciosa e copia o caminho da extensão para a área de transferência
+- **Gerador de pacote leve (`gerar_zip_para_enviar.bat`):** cria `YTDL_Instalador_Completo.zip` limpo (sem `.venv` ou downloads) pronto para envio
+
+### Alterado
+- Busca dinâmica do `ffmpeg` em `app.py` tornada 100% portável (`%LOCALAPPDATA%` + `PATH`) para funcionar em qualquer usuário do Windows
+
+---
+
+## [1.9.0] — Extensão Chrome/Chromium + Inicialização Silenciosa no Windows
+
+### Adicionado
+- **Extensão Manifest V3 (`extension/`)** compatível com Google Chrome, Edge, Brave, Opera e navegadores Chromium, operando em paralelo ao web app local:
+  - Detecção automática de vídeos na aba ativa (YouTube, Shorts, Playlists, Instagram, TikTok, Vimeo, Globoplay, Twitch, X/Twitter e players `<video>`/embeds HTML5)
+  - Ícone dinâmico na barra do navegador: cinza discreto sem vídeo e **verde-limão aceso (`ON`)** ao detectar vídeo na página
+  - Pop-up expandido completo sem abrir nova aba: preview com thumbnail/título/tamanho/duração, seletor **Áudio + Vídeo** (padrão) vs **Só Áudio (MP3)**, resolução, formato, pasta de destino persistente, suporte a playlists, Premiere (H.264) e progresso contínuo em segundo plano com notificação ao concluir
+  - Exportação automática opcional de cookies da sessão ativa do navegador via `chrome.cookies` (contorna bloqueio de banco de cookies do Chrome no Windows)
+- **Inicialização silenciosa no Windows (`instalar_inicializacao_automatica.bat`, `remover_inicializacao_automatica.bat`, `gerenciar_servico_silencioso.ps1`):**
+  - Inicia o `app.py` via `pythonw.exe` automaticamente no login do Windows sem abrir janela de console
+  - Aguarda montagem da unidade do Google Drive antes de subir o servidor
+- **Melhorias no backend (`app.py`):**
+  - Cabeçalhos CORS seguros restritos a extensões do navegador e `localhost`/`127.0.0.1`
+  - Novas rotas `/health` e `/downloads/active`
+  - Suporte a `cookies_text` temporário em memória/temp do sistema (sem sujar o Google Drive) e compatibilidade com `pythonw.exe`
+
+---
+
 ## [1.8.0] — Suporte a Download de Playlists do YouTube
 
 ### Adicionado

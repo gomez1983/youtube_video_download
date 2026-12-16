@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.py[cod]
+desktop.ini
+test_downloads/
+YTDL_Instalador_Completo.zip
+ytdl-firefox-*.zip

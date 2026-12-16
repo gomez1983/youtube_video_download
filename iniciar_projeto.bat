@@ -33,11 +33,15 @@ if errorlevel 1 (
 )
 
 echo.
-echo Iniciando backend Flask...
-start "YT/DL Backend" /D "%~dp0" "%PYTHON_EXE%" "app.py"
-
-echo Aguardando 3 segundos...
-ping 127.0.0.1 -n 4 >nul
+"%PYTHON_EXE%" -c "import socket,sys; s=socket.socket(); s.settimeout(0.5); r=s.connect_ex(('127.0.0.1',5000)); s.close(); sys.exit(0 if r==0 else 1)" >nul 2>nul
+if not errorlevel 1 (
+    echo Backend ja esta rodando em segundo plano em http://127.0.0.1:5000
+) else (
+    echo Iniciando backend Flask...
+    start "YT/DL Backend" /D "%~dp0" "%PYTHON_EXE%" "app.py"
+    echo Aguardando 3 segundos...
+    ping 127.0.0.1 -n 4 >nul
+)
 
 echo Abrindo no navegador...
 start "" "http://127.0.0.1:5000"

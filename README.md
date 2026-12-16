@@ -79,7 +79,48 @@ Depois de instalar o ffmpeg, feche e reabra o terminal.
 
 ## Como executar
 
-### Opção recomendada (sem Live Server)
+### Opção automática invisível + Extensão Chrome/Chromium (Recomendada no dia a dia)
+
+Se quiser ligar o computador, abrir o Chrome e já baixar vídeos pelo ícone da extensão sem abrir nenhum terminal ou `.bat`:
+
+1. **Ative a inicialização silenciosa no Windows (uma única vez):**
+   Execute `instalar_inicializacao_automatica.bat`.
+   - Registra o backend (`pythonw.exe`) na inicialização do Windows sem janela preta.
+   - Instala uma cópia do servidor e das bibliotecas em `%LOCALAPPDATA%\YTDL`, no disco local. A partida não depende do Google Drive.
+   - Se a partida falhar ao ligar o PC, tenta de novo automaticamente e registra cada tentativa em `%LOCALAPPDATA%\YTDL\launcher.log`.
+   - **Depois de editar `app.py`/`index.html` ou atualizar o `yt-dlp` no `.venv`, execute este arquivo novamente** para atualizar a cópia.
+   - Já deixa o servidor rodando em `http://127.0.0.1:5000` imediatamente.
+   - Caso queira desativar no futuro, basta rodar `remover_inicializacao_automatica.bat`.
+
+2. **Carregue a extensão no Google Chrome / Edge / Brave / Opera:**
+   - Abra `chrome://extensions/` no navegador.
+   - Ative a chave **Modo do desenvolvedor** (canto superior direito).
+   - Clique em **Carregar sem compactação** (*Load unpacked*) e selecione a pasta `extension` dentro deste projeto.
+   - Fixe o ícone **YT/DL** (📌) na barra do navegador.
+
+   **No Firefox (140 ou mais recente)**, a mesma pasta `extension` é usada:
+   - Abra `about:debugging#/runtime/this-firefox`.
+   - Clique em **Carregar extensão temporária** (*Load Temporary Add-on*) e selecione o arquivo `extension\manifest.json`.
+   - A extensão temporária é removida quando o Firefox é fechado. Para uma instalação permanente, é preciso assiná-la em [addons.mozilla.org](https://addons.mozilla.org/developers/) (opção não listada) e instalar o arquivo `.xpi` gerado.
+
+3. **Como usar a extensão:**
+   - Ao abrir um vídeo (YouTube, Shorts, Playlists, Instagram, TikTok, Vimeo, Globoplay ou páginas com vídeo), o ícone **acende automaticamente em azul Chrome (`ON`)**.
+   - Clique no ícone para abrir o **pop-up** estilo Google Chrome (Material You, adaptando Claro/Escuro), confirme o modo (**Áudio + Vídeo** por padrão ou **Só Áudio MP3**), resolução, formato e pasta de destino, e clique em **Baixar agora**.
+
+### Como enviar para outro computador (ex.: amigo)
+
+1. No seu computador, dê dois cliques em `gerar_zip_para_enviar.bat`.
+   - Ele gera um arquivo leve `YTDL_Instalador_Completo.zip` (~50 KB, sem `.venv` nem vídeos de teste).
+2. Envie o `.zip` para a outra pessoa.
+3. No computador dela, basta extrair a pasta e dar dois cliques em **`instalar_tudo_windows.bat`**:
+   - Verifica/instala automaticamente **Python 3** e **FFmpeg** via `winget` (se faltarem);
+   - Cria o `.venv` próprio da máquina e instala `Flask`, `yt-dlp` e `curl-cffi`;
+   - Ativa o servidor silencioso na inicialização do Windows e já o inicia na hora;
+   - Copia o caminho da pasta `extension` para o `Ctrl+V` para carregar em `chrome://extensions/`.
+
+---
+
+### Opção manual pelo navegador (sem extensão)
 
 1. Rode o backend:
 
@@ -173,6 +214,10 @@ Esse desenho evita travar o servidor durante downloads longos.
 ### "Servidor indisponível" / "Não foi possível conectar ao servidor Flask"
 
 Causa comum: backend não iniciado.
+
+Na extensão, se aparecer **Offline**, execute `instalar_inicializacao_automatica.bat` e consulte `%LOCALAPPDATA%\YTDL\launcher.log` (partida) e `backend.log` (servidor).
+
+No uso manual:
 
 1. Rode `python app.py`
 2. Confirme no terminal: `Running on http://127.0.0.1:5000`

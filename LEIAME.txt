@@ -138,7 +138,8 @@ Após isso, a interface em http://localhost:5000 deixa de funcionar.
 
 "O arquivo possui um tipo de compactação não suportada" (Premiere)
   → Ative o toggle "Compatível com Premiere (H.264)" antes de baixar.
-  → Use o arquivo "_premiere.mp4" gerado na mesma pasta.
+  → Use o arquivo "_premiere.mp4" gerado na mesma pasta (sempre H.264 + AAC).
+  → Acima de 1080p o YouTube não oferece H.264: o vídeo é recodificado e demora mais.
 
 "Diretório inválido"
   → Verifique se o caminho informado no campo de destino existe.

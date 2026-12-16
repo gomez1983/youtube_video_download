@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YT/DL</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <!-- Cabeçalho estilo Chrome Bubble -->
+    <header class="topbar">
+      <div class="brand-wrap">
+        <div class="brand-badge" aria-hidden="true">⬇</div>
+        <div class="brand-titles">
+          <div class="brand-row">
+            <h1>YT/DL</h1>
+            <span class="status-pill checking" id="backend-status" title="Status do servidor local em 127.0.0.1:5000">
+              <span class="dot"></span>
+              <span id="backend-status-text">Verificando...</span>
+            </span>
+          </div>
+          <div class="detection-subtitle" id="detection-banner">
+            <span id="detection-icon">●</span>
+            <span id="detection-text">Verificando aba atual...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="icon-btn" id="open-web-btn" title="Abrir versão completa no navegador">↗</button>
+        <button type="button" class="icon-btn" id="theme-btn" title="Alternar tema (Automático / Escuro / Claro)">☾</button>
+      </div>
+    </header>
+
+    <!-- Card de Preview do Vídeo / Playlist -->
+    <div class="info-box" id="info-box">
+      <div class="playlist-badge" id="playlist-badge" style="display:none;">
+        <span>📋</span> <span id="playlist-badge-text">Playlist Detectada</span>
+      </div>
+      <div class="info-media-row">
+        <img class="info-box-thumb" id="info-thumb" src="" alt="" />
+        <div class="info-details">
+          <div class="info-box-title" id="info-title">Consultando...</div>
+          <div class="info-box-meta">
+            <span id="meta-size-wrapper">Tam: <b id="info-size">—</b></span>
+            <span id="meta-duration-wrapper">Dur: <b id="info-duration">—</b></span>
+            <span id="meta-count-wrapper" style="display:none;">Vídeos: <b id="info-count">—</b></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Opções de Playlist (quando detectada) -->
+    <div class="playlist-card" id="playlist-card" style="display:none;">
+      <div class="playlist-card-title">Opções da Playlist</div>
+      <div class="field" id="playlist-mode-field" style="margin-bottom:8px;">
+        <label for="playlist-mode">O que deseja baixar?</label>
+        <div class="select-wrap">
+          <select id="playlist-mode">
+            <option value="single">Baixar apenas este vídeo</option>
+            <option value="playlist">Baixar playlist inteira</option>
+          </select>
+        </div>
+      </div>
+      <div class="toggle-inline" id="playlist-subfolder-row">
+        <label class="toggle" for="playlist-subfolder">
+          <input type="checkbox" id="playlist-subfolder" checked />
+          <div class="toggle-track"></div>
+          <div class="toggle-thumb"></div>
+        </label>
+        <label class="toggle-label" for="playlist-subfolder">Criar subpasta com o nome da playlist</label>
+      </div>
+    </div>
+
+    <!-- URL -->
+    <div class="field">
+      <label for="url">URL do vídeo ou playlist</label>
+      <input type="text" id="url" placeholder="https://www.youtube.com/watch?v=..." spellcheck="false" />
+    </div>
+
+    <!-- Modo de Download (Segmented Pill Material You) -->
+    <div class="field">
+      <label>Modo de download</label>
+      <div class="mode-segmented" role="group" aria-label="Modo de download">
+        <button type="button" class="mode-btn active" id="mode-video" data-mode="video">
+          🎬 Áudio + Vídeo
+        </button>
+        <button type="button" class="mode-btn" id="mode-audio" data-mode="audio">
+          🎵 Só Áudio (MP3)
+        </button>
+      </div>
+    </div>
+
+    <!-- Resolução + Formato -->
+    <div class="row" id="video-options-row">
+      <div class="field" id="format-field">
+        <label for="format">Resolução</label>
+        <div class="select-wrap">
+          <select id="format">
+            <option value="best">Melhor disponível</option>
+            <option value="bestvideo[height<=1080]+bestaudio/best">1080p</option>
+            <option value="bestvideo[height<=720]+bestaudio/best">720p</option>
+            <option value="bestvideo[height<=480]+bestaudio/best">480p</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="container-field">
+        <label for="container">Formato</label>
+        <div class="select-wrap">
+          <select id="container">
+            <option value="mp4">MP4</option>
+            <option value="mkv">MKV</option>
+            <option value="webm">WebM</option>
+            <option value="original">Original</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pasta de destino -->
+    <div class="field">
+      <label for="output_dir">Salvar em</label>
+      <div class="input-action-row">
+        <input type="text" id="output_dir" placeholder="Ex: C:\Users\Você\Downloads" spellcheck="false" />
+        <button type="button" class="secondary-btn" id="btn-browse" title="Escolher pasta no Windows">📁</button>
+      </div>
+    </div>
+
+    <!-- Opções avançadas -->
+    <details class="advanced-panel" id="advanced-panel">
+      <summary>Opções avançadas (Premiere / Cookies)</summary>
+      <div class="advanced-body">
+        <div class="toggle-inline" id="h264-row">
+          <label class="toggle" for="h264-compat">
+            <input type="checkbox" id="h264-compat" />
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <label class="toggle-label" for="h264-compat">Compatível com Premiere (H.264)</label>
+        </div>
+
+        <div class="toggle-inline">
+          <label class="toggle" for="session-cookies">
+            <input type="checkbox" id="session-cookies" />
+            <div class="toggle-track"></div>
+            <div class="toggle-thumb"></div>
+          </label>
+          <label class="toggle-label" for="session-cookies">Usar cookies desta sessão <span class="hint">(membros / restritos)</span></label>
+        </div>
+
+        <div class="field" style="margin-top:8px; margin-bottom:6px;">
+          <label for="browser-cookies">Ou ler cookies de outro navegador</label>
+          <div class="select-wrap">
+            <select id="browser-cookies">
+              <option value="">Nenhum</option>
+              <option value="firefox">Firefox</option>
+              <option value="edge">Edge</option>
+              <option value="brave">Brave</option>
+              <option value="opera">Opera</option>
+              <option value="chrome">Chrome (direto)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field" style="margin-bottom:0;">
+          <label for="cookies-file">Arquivo cookies.txt manual</label>
+          <div class="input-action-row">
+            <input type="text" id="cookies-file" placeholder="Opcional: C:\caminho\cookies.txt" spellcheck="false" />
+            <button type="button" class="secondary-btn" id="btn-browse-cookies" title="Selecionar cookies.txt">📄</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
+    <!-- Botão principal Pill Material You -->
+    <button type="button" class="primary-btn" id="btn-download">Baixar agora</button>
+
+    <!-- Barra de Progresso -->
+    <div class="progress-box" id="progress-box">
+      <div class="progress-header">
+        <span class="progress-status" id="progress-status">Aguardando...</span>
+        <span class="progress-percent" id="progress-percent">0%</span>
+      </div>
+      <div class="progress-current-item" id="progress-current-item" style="display:none;"></div>
+      <div class="progress-bar-track">
+        <div class="progress-bar-fill" id="progress-bar"></div>
+      </div>
+      <div class="progress-meta">
+        <span>Velocidade: <b id="meta-speed">—</b></span>
+        <span>ETA: <b id="meta-eta">—</b></span>
+        <span id="meta-playlist-progress" style="display:none;">Item: <b id="meta-playlist-item">—</b></span>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

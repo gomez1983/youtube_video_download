@@ -492,7 +492,7 @@
       <div class="toggle-track"></div>
       <div class="toggle-thumb"></div>
     </label>
-    <span class="toggle-label">Compatível com Premiere (H.264) <span style="font-size:0.65rem;opacity:0.6;">— recodifica o vídeo, processo mais lento</span></span>
+    <span class="toggle-label">Compatível com Premiere (H.264) <span style="font-size:0.65rem;opacity:0.6;">— recodifica só se necessário (acima de 1080p é mais lento)</span></span>
   </div>
 
   <div class="field">
@@ -693,7 +693,7 @@
       });
       const data = await res.json();
       if (data.error) {
-        infoTitle.textContent = 'Não foi possível obter informações.';
+        infoTitle.textContent = data.temporary_link ? data.error : 'Não foi possível obter informações.';
         infoSize.textContent = '—';
         infoDuration.textContent = data.error.includes('log in') || data.error.includes('cookies')
           ? 'Requer autenticação — use cookies'
@@ -851,8 +851,8 @@
           progressPct.textContent = '100%';
         } else if (data.status === 'remuxing') {
           progressStat.textContent = 'Convertendo para Premiere...';
-          progressBar.style.width = '100%';
-          progressPct.textContent = '100%';
+          progressBar.style.width = `${data.percent ?? 100}%`;
+          progressPct.textContent = `${data.percent ?? 100}%`;
           metaSpeed.textContent = '—';
           metaEta.textContent = '—';
         } else if (data.status === 'finished') {
