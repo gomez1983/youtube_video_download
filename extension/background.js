@@ -26,6 +26,12 @@ const INACTIVE_ICONS = {
 };
 
 let pollInterval = null;
+let tabStateQueue = Promise.resolve();
+
+function enqueueTabStateOp(fn) {
+  tabStateQueue = tabStateQueue.then(fn).catch(() => {});
+  return tabStateQueue;
+}
 
 // Checagem instantânea por URL para acender o ícone imediatamente na troca de aba/URL
 function quickDetectByUrl(rawUrl) {
@@ -72,6 +78,10 @@ function quickDetectByUrl(rawUrl) {
   }
   if (host === "dailymotion.com" || host === "dai.ly") {
     const ok = host === "dai.ly" ? path.length > 1 : /^\/video\/[a-zA-Z0-9]+/i.test(path);
+    return { known: true, detected: ok, videoUrl: ok ? rawUrl : null };
+  }
+  if (host === "oxeanimes.com.br") {
+    const ok = path.startsWith("/watch-movie");
     return { known: true, detected: ok, videoUrl: ok ? rawUrl : null };
   }
 
@@ -202,25 +212,34 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 // Exporta cookies da sessão do navegador no formato Netscape compatível com yt-dlp (MozillaCookieJar)
-async function exportCookiesForUrl(targetUrl) {
-  let u;
-  try {
-    u = new URL(targetUrl);
-  } catch {
-    return "";
+async function exportCookiesForUrl(targetUrl, extraUrl = "") {
+  const urlsToProcess = [targetUrl, extraUrl].filter(Boolean);
+  const relevantDomains = new Set();
+
+  for (const raw of urlsToProcess) {
+    let u;
+    try {
+      u = new URL(raw);
+    } catch {
+      continue;
+    }
+    const host = u.hostname.replace(/^www\./i, "").toLowerCase();
+    const baseParts = host.split(".");
+    const rootDomain = (baseParts.length >= 3 && baseParts[baseParts.length - 1].length === 2 && baseParts[baseParts.length - 2].length <= 3)
+      ? baseParts.slice(-3).join(".")
+      : (baseParts.length >= 2 ? baseParts.slice(-2).join(".") : host);
+
+    relevantDomains.add(host);
+    relevantDomains.add(rootDomain);
+    if (host.includes("youtube.com") || host === "youtu.be") {
+      relevantDomains.add("youtube.com");
+      relevantDomains.add("google.com");
+    } else if (host.includes("globoplay") || host.includes("globo.com")) {
+      relevantDomains.add("globo.com");
+    }
   }
 
-  const host = u.hostname.replace(/^www\./i, "").toLowerCase();
-  const baseParts = host.split(".");
-  const rootDomain = baseParts.length >= 2 ? baseParts.slice(-2).join(".") : host;
-
-  const relevantDomains = new Set([host, rootDomain]);
-  if (host.includes("youtube.com") || host === "youtu.be") {
-    relevantDomains.add("youtube.com");
-    relevantDomains.add("google.com");
-  } else if (host.includes("globoplay") || host.includes("globo.com")) {
-    relevantDomains.add("globo.com");
-  }
+  if (relevantDomains.size === 0) return "";
 
   const allCookies = await chrome.cookies.getAll({});
   const lines = ["# Netscape HTTP Cookie File"];
@@ -311,25 +330,66 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     const tabId = sender.tab && sender.tab.id;
     if (!tabId) return false;
 
-    (async () => {
+    enqueueTabStateOp(async () => {
       const map = await getTabStateMap();
       const prev = map[String(tabId)] || {};
+      const currentPageUrl = msg.pageUrl || (sender.tab && sender.tab.url) || prev.pageUrl || "";
 
       if (msg.isTopFrame) {
-        await setTabState(tabId, {
-          detected: Boolean(msg.detected),
-          videoUrl: msg.videoUrl || null,
-          pageUrl: msg.pageUrl || (sender.tab && sender.tab.url) || ""
-        });
-      } else if (msg.detected && msg.videoUrl && !prev.detected) {
-        // Sub-frame com vídeo (ex: iframe do YouTube/Vimeo num blog) acende a aba
+        if (msg.detected) {
+          await setTabState(tabId, {
+            detected: true,
+            sourceFrame: "top",
+            videoUrl: msg.videoUrl || currentPageUrl,
+            pageUrl: currentPageUrl,
+            embedUrl: msg.embedUrl || "",
+            directMediaUrl: msg.directMediaUrl || "",
+            refererUrl: msg.refererUrl || currentPageUrl,
+            mediaTitle: msg.mediaTitle || "",
+            mediaPoster: msg.mediaPoster || "",
+            mediaDuration: msg.mediaDuration || 0
+          });
+        } else if (prev.detected && prev.sourceFrame === "sub" && prev.pageUrl === currentPageUrl) {
+          // Mantém vídeo legítimo já detectado em sub-frame da mesma página, enriquecendo título/poster
+          await setTabState(tabId, {
+            ...prev,
+            mediaTitle: msg.mediaTitle || prev.mediaTitle || "",
+            mediaPoster: prev.mediaPoster || msg.mediaPoster || ""
+          });
+        } else {
+          await setTabState(tabId, {
+            detected: false,
+            sourceFrame: "top",
+            videoUrl: null,
+            pageUrl: currentPageUrl,
+            embedUrl: "",
+            directMediaUrl: "",
+            refererUrl: currentPageUrl,
+            mediaTitle: msg.mediaTitle || "",
+            mediaPoster: msg.mediaPoster || "",
+            mediaDuration: 0
+          });
+        }
+      } else if (msg.detected && (msg.videoUrl || msg.embedUrl || msg.directMediaUrl)) {
+        // Sub-frame com vídeo (ex: iframe do YouTube/Vimeo ou player externo) acende a aba se o top-frame não tiver player próprio
+        if (prev.detected && prev.sourceFrame === "top" && prev.pageUrl === currentPageUrl) {
+          return;
+        }
+        const effectiveVideoUrl = msg.videoUrl || currentPageUrl || msg.embedUrl || msg.directMediaUrl;
         await setTabState(tabId, {
           detected: true,
-          videoUrl: msg.videoUrl,
-          pageUrl: prev.pageUrl || (sender.tab && sender.tab.url) || ""
+          sourceFrame: "sub",
+          videoUrl: effectiveVideoUrl,
+          pageUrl: currentPageUrl,
+          embedUrl: msg.embedUrl || "",
+          directMediaUrl: msg.directMediaUrl || "",
+          refererUrl: msg.refererUrl || msg.embedUrl || currentPageUrl,
+          mediaTitle: prev.mediaTitle || "",
+          mediaPoster: msg.mediaPoster || prev.mediaPoster || "",
+          mediaDuration: msg.mediaDuration || prev.mediaDuration || 0
         });
       }
-    })();
+    });
     return false;
   }
 
@@ -341,12 +401,40 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           sendResponse({ detected: false, videoUrl: "", pageUrl: "" });
           return;
         }
-        const map = await getTabStateMap();
-        const saved = map[String(tab.id)];
-        const quick = quickDetectByUrl(tab.url || "");
 
-        const detected = (saved && saved.pageUrl === tab.url) ? saved.detected : quick.detected;
-        const videoUrl = (saved && saved.pageUrl === tab.url && saved.videoUrl)
+        // Tenta sonda ao vivo no top-frame da aba (captura o <video> atual mesmo antes do debounce)
+        let liveProbe = null;
+        if (tab.url && /^https?:\/\//i.test(tab.url)) {
+          liveProbe = await Promise.race([
+            chrome.tabs.sendMessage(tab.id, { type: "PROBE_VIDEO_NOW" }, { frameId: 0 }).catch(() => null),
+            new Promise((resolve) => setTimeout(() => resolve(null), 350))
+          ]);
+        }
+
+        const map = await getTabStateMap();
+        let saved = map[String(tab.id)];
+
+        if (liveProbe && liveProbe.detected) {
+          saved = {
+            detected: true,
+            sourceFrame: "top",
+            videoUrl: liveProbe.videoUrl || tab.url || "",
+            pageUrl: tab.url || "",
+            embedUrl: liveProbe.embedUrl || "",
+            directMediaUrl: liveProbe.directMediaUrl || "",
+            refererUrl: liveProbe.refererUrl || tab.url || "",
+            mediaTitle: liveProbe.mediaTitle || "",
+            mediaPoster: liveProbe.mediaPoster || "",
+            mediaDuration: liveProbe.mediaDuration || 0
+          };
+          await setTabState(tab.id, saved);
+        }
+
+        const quick = quickDetectByUrl(tab.url || "");
+        const hasFreshSaved = Boolean(saved && saved.pageUrl === tab.url);
+
+        const detected = hasFreshSaved ? saved.detected : quick.detected;
+        const videoUrl = (hasFreshSaved && saved.videoUrl)
           ? saved.videoUrl
           : (quick.videoUrl || "");
 
@@ -354,7 +442,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
           tabId: tab.id,
           detected: Boolean(detected),
           videoUrl: videoUrl || "",
-          pageUrl: tab.url || ""
+          pageUrl: tab.url || "",
+          embedUrl: (hasFreshSaved && saved.embedUrl) || "",
+          directMediaUrl: (hasFreshSaved && saved.directMediaUrl) || "",
+          refererUrl: (hasFreshSaved && saved.refererUrl) || tab.url || "",
+          mediaTitle: (hasFreshSaved && saved.mediaTitle) || tab.title || "",
+          mediaPoster: (hasFreshSaved && saved.mediaPoster) || "",
+          mediaDuration: (hasFreshSaved && saved.mediaDuration) || 0
         });
       } catch {
         sendResponse({ detected: false, videoUrl: "", pageUrl: "" });
@@ -366,7 +460,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg.type === "EXPORT_COOKIES") {
     (async () => {
       try {
-        const cookiesText = await exportCookiesForUrl(msg.url || "");
+        const cookiesText = await exportCookiesForUrl(msg.url || "", msg.extraUrl || "");
         sendResponse({ cookiesText });
       } catch {
         sendResponse({ cookiesText: "" });

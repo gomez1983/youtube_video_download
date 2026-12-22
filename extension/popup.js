@@ -62,8 +62,23 @@ let audioOnly = false;
 let themePref = "auto";
 let backendOnline = false;
 let currentPlaylistData = null;
+let detectedTabContext = null;
 let infoTimer = null;
 let uiPollTimer = null;
+
+function getExtraMediaContext(url) {
+  if (!detectedTabContext || !url || url !== detectedTabContext.matchedInputUrl) {
+    return {};
+  }
+  return {
+    direct_url: detectedTabContext.directMediaUrl || "",
+    embed_url: detectedTabContext.embedUrl || "",
+    referer_url: detectedTabContext.refererUrl || "",
+    page_title: detectedTabContext.mediaTitle || "",
+    page_thumbnail: detectedTabContext.mediaPoster || "",
+    page_duration: detectedTabContext.mediaDuration || 0
+  };
+}
 
 function isEffectiveLightTheme() {
   if (themePref === "light") return true;
@@ -187,10 +202,10 @@ async function checkBackendHealth() {
   return false;
 }
 
-async function getSessionCookiesIfEnabled(url) {
+async function getSessionCookiesIfEnabled(url, extraUrl = "") {
   if (!sessionCookiesToggle.checked || !url) return "";
   try {
-    const resp = await chrome.runtime.sendMessage({ type: "EXPORT_COOKIES", url });
+    const resp = await chrome.runtime.sendMessage({ type: "EXPORT_COOKIES", url, extraUrl });
     return (resp && resp.cookiesText) || "";
   } catch {
     return "";
@@ -230,7 +245,8 @@ async function fetchInfo(forceSingle = null) {
     resetPlaylistState();
   }
 
-  const cookiesText = await getSessionCookiesIfEnabled(url);
+  const extraCtx = getExtraMediaContext(url);
+  const cookiesText = await getSessionCookiesIfEnabled(url, extraCtx.direct_url || extraCtx.embed_url || "");
 
   try {
     const res = await fetch(`${API_BASE}/info`, {
@@ -243,13 +259,16 @@ async function fetchInfo(forceSingle = null) {
         browser_cookies: browserCookiesSel.value,
         cookies_file: cookiesFileInput.value.trim(),
         cookies_text: cookiesText,
-        force_single: Boolean(effectiveForceSingle)
+        force_single: Boolean(effectiveForceSingle),
+        ...extraCtx
       })
     });
 
     const data = await res.json();
     if (data.error) {
-      infoTitle.textContent = data.temporary_link ? data.error : "Não foi possível ler metadados.";
+      infoTitle.textContent = (data.temporary_link || data.unsupported_url)
+        ? data.error
+        : "Não foi possível ler metadados.";
       infoDuration.textContent =
         data.error.toLowerCase().includes("membro") ||
         data.error.toLowerCase().includes("log in") ||
@@ -525,7 +544,8 @@ btnDownload.addEventListener("click", async () => {
   await savePreferences();
 
   const isPlaylistMode = playlistCard.style.display !== "none" && playlistModeSel.value === "playlist";
-  const cookiesText = await getSessionCookiesIfEnabled(url);
+  const extraCtx = getExtraMediaContext(url);
+  const cookiesText = await getSessionCookiesIfEnabled(url, extraCtx.direct_url || extraCtx.embed_url || "");
 
   btnDownload.disabled = true;
   progressBox.classList.add("visible");
@@ -552,7 +572,8 @@ btnDownload.addEventListener("click", async () => {
         cookies_text: cookiesText,
         h264_compat: h264Toggle.checked,
         download_playlist: isPlaylistMode,
-        create_subfolder: playlistSubfolderToggle.checked
+        create_subfolder: playlistSubfolderToggle.checked,
+        ...extraCtx
       })
     });
 
@@ -637,6 +658,16 @@ btnDownload.addEventListener("click", async () => {
   const tabInfo = await chrome.runtime.sendMessage({ type: "GET_ACTIVE_TAB_INFO" });
   if (tabInfo && tabInfo.detected && (tabInfo.videoUrl || tabInfo.pageUrl)) {
     const detectedUrl = tabInfo.videoUrl || tabInfo.pageUrl;
+    detectedTabContext = {
+      matchedInputUrl: detectedUrl,
+      pageUrl: tabInfo.pageUrl || "",
+      embedUrl: tabInfo.embedUrl || "",
+      directMediaUrl: tabInfo.directMediaUrl || "",
+      refererUrl: tabInfo.refererUrl || tabInfo.pageUrl || "",
+      mediaTitle: tabInfo.mediaTitle || "",
+      mediaPoster: tabInfo.mediaPoster || "",
+      mediaDuration: tabInfo.mediaDuration || 0
+    };
     detectionBanner.classList.add("detected");
     detectionIcon.textContent = "✓";
     detectionText.textContent = "Vídeo detectado nesta aba";
@@ -645,6 +676,7 @@ btnDownload.addEventListener("click", async () => {
       fetchInfo(null);
     }
   } else {
+    detectedTabContext = null;
     detectionBanner.classList.remove("detected");
     detectionIcon.textContent = "○";
     detectionText.textContent = "Cole uma URL de vídeo abaixo";

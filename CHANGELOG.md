@@ -2,6 +2,21 @@
 
 ---
 
+## [2.0.6] — Extrator nativo OxeAnimes, retry HTTP 429 e fallback para sites SPA/HTML5
+
+### Adicionado
+- Extrator dedicado `OxeAnimesIE` no backend (`app.py`) para filmes, episódios individuais e séries completas (`oxeanimes.com.br/watch-movie`), funcionando tanto pela extensão quanto direto na interface web sem acionar bloqueio prévio `R2_BUSY`
+- Retentativa automática para `HTTP 429` respeitando `Retry-After` em servidores CDN/Cloudflare R2
+- Sonda ao vivo (`PROBE_VIDEO_NOW`) na extensão do Chrome para consultar o `<video>` atual da aba no instante em que o pop-up abre
+
+### Corrigido
+- Impersonação TLS do Chrome via `curl-cffi` com cabeçalhos `Referer`/`Origin` nas chamadas do extrator `OxeAnimesIE` e fallback genérico (evita `HTTP Error 403` do Cloudflare)
+- Páginas que injetam o vídeo via JavaScript (Next.js/React SPAs sem extrator dedicado no `yt-dlp`, como players `/api/stream?url=...mp4` ou manifests HLS `.m3u8`) deixam de falhar com `ERROR: Unsupported URL`: quando o `yt-dlp` não suporta a URL da página, o backend faz fallback automático para o iframe do player ou para o stream direto capturado do elemento `<video>` com o `Referer` da página
+- `extension/content.js` agora filtra tags `<video>` e iframes de anúncios (`VAST`, `data:`, banners IAB), evita resolver `src=""` vazio para a própria URL da página e prioriza o player principal em reprodução/maior área
+- Streams genéricos do tipo `/api/stream?url=.../133748.mp4` têm a URL interna desembrulhada automaticamente e recebem título limpo, extensão `.mp4`, miniatura e duração
+
+---
+
 ## [2.0.5] — Correção para vídeos do YouTube com restrição de idade (EJS)
 
 ### Corrigido
