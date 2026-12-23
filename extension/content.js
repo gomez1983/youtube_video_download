@@ -338,11 +338,13 @@
     return { detected: false, videoUrl: null };
   }
 
-  function isOxeAnimesWatchPage(rawUrl) {
+  function isOxeAnimesMoviePage(rawUrl) {
     try {
       const u = new URL(rawUrl);
       const host = u.hostname.replace(/^www\./i, "").toLowerCase();
-      return host === "oxeanimes.com.br" && u.pathname.startsWith("/watch-movie");
+      if (host !== "oxeanimes.com.br" || !u.pathname.startsWith("/watch-movie")) return false;
+      const type = (u.searchParams.get("type") || "").toLowerCase();
+      return !u.searchParams.has("series") && type !== "series" && type !== "serie" && type !== "animes";
     } catch {
       return false;
     }
@@ -371,7 +373,8 @@
       mediaPoster = generic.mediaPoster || extractPagePoster(null);
       mediaDuration = generic.mediaDuration || 0;
 
-      if (!detected && isOxeAnimesWatchPage(location.href)) {
+      // Em filmes do OxeAnimes o ID na URL já é único; em séries aguarda o <video> real começar para capturar o episódio exato
+      if (!detected && isOxeAnimesMoviePage(location.href)) {
         detected = true;
         videoUrl = location.href;
       }

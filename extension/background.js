@@ -81,8 +81,12 @@ function quickDetectByUrl(rawUrl) {
     return { known: true, detected: ok, videoUrl: ok ? rawUrl : null };
   }
   if (host === "oxeanimes.com.br") {
-    const ok = path.startsWith("/watch-movie");
-    return { known: true, detected: ok, videoUrl: ok ? rawUrl : null };
+    const type = (u.searchParams.get("type") || "").toLowerCase();
+    const isSeries = u.searchParams.has("series") || type === "series" || type === "serie" || type === "animes";
+    if (path.startsWith("/watch-movie") && !isSeries) {
+      return { known: true, detected: true, videoUrl: rawUrl };
+    }
+    return { known: false, detected: false, videoUrl: null };
   }
 
   return { known: false, detected: false, videoUrl: null };
@@ -118,7 +122,7 @@ async function updateTabActionUI(tabId, state) {
 
     // Verifica se há download global em andamento antes de definir o badge da aba
     const { activeDownload } = await chrome.storage.local.get("activeDownload");
-    const isDownloading = activeDownload && ["starting", "downloading", "item_finished", "remuxing"].includes(activeDownload.status);
+    const isDownloading = activeDownload && ["starting", "downloading", "item_finished", "remuxing", "retrying"].includes(activeDownload.status);
 
     if (isDownloading) {
       const pct = activeDownload.percent ? `${Math.round(activeDownload.percent)}%` : "...";

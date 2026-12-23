@@ -2,6 +2,17 @@
 
 ---
 
+## [2.0.7] — Prioridade ao episódio em reprodução no OxeAnimes e status de retry 429
+
+### Corrigido
+- Séries do `oxeanimes.com.br` deixam de ser tratadas automaticamente como playlist de todos os episódios no pop-up da extensão: agora o download foca diretamente no episódio em reprodução capturado do player `<video>` da aba
+- Removido o fallback silencioso para o primeiro episódio (`S01E01`): quando não há `<video>` ativo na aba nem parâmetro de episódio na URL, o backend retorna aviso claro pedindo para dar play antes de abrir a extensão
+- Na extensão (`content.js` e `background.js`), páginas de série do OxeAnimes só acendem o ícone `ON` depois que um `<video>` real é carregado (filmes continuam detectando imediatamente pelo ID único)
+- Retentativas de `HTTP 429` agora reportam o status `retrying` em tempo real na interface e na extensão (em vez de parecer travado em `0%`) e o backend registra uma linha curta de diagnóstico (`has_direct`, `direct_id`) sem expor tokens assinados
+- Ao receber `not_found` do servidor após uma reinicialização, o pop-up da extensão limpa automaticamente a barra de progresso antiga e reabilita o botão de download
+
+---
+
 ## [2.0.6] — Extrator nativo OxeAnimes, retry HTTP 429 e fallback para sites SPA/HTML5
 
 ### Adicionado

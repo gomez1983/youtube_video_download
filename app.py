@@ -325,6 +325,10 @@ UNSUPPORTED_SITE_MESSAGE = (
     "Este site carrega o vídeo via JavaScript e não é suportado diretamente pelo yt-dlp. "
     "Dê play no vídeo na página e abra a extensão YT/DL na própria aba do player."
 )
+OXEANIMES_NEED_PLAY_MESSAGE = (
+    "Dê play no episódio desejado no player da página antes de abrir a extensão YT/DL "
+    "(se já deu play, recarregue a extensão em chrome://extensions/ e pressione F5 na aba)."
+)
 
 _EXPIRY_PARAMS = {"expire", "expires", "exp", "x-amz-expires", "x-goog-expires"}
 _SIGNATURE_PARAMS = {"sig", "signature", "lsig", "hmac", "x-amz-signature", "x-goog-signature"}
@@ -375,6 +379,8 @@ def clean_error_message(err_str, url=""):
         return "Vídeo exclusivo para membros do canal. Se você for membro, selecione seu navegador em 'Cookies do navegador' ou importe um arquivo cookies.txt."
     if "Unable to extract universal data for rehydration" in clean:
         return "Erro ao extrair vídeo do TikTok. Atualize o pacote yt-dlp (.venv/Scripts/python.exe -m pip install -U yt-dlp curl-cffi) e execute instalar_inicializacao_automatica.bat."
+    if OXEANIMES_NEED_PLAY_MESSAGE in clean:
+        return OXEANIMES_NEED_PLAY_MESSAGE
     if "Unsupported URL:" in clean or "No suitable extractor" in clean:
         return UNSUPPORTED_SITE_MESSAGE
     return clean
@@ -441,19 +447,27 @@ def unwrap_proxy_media_url(media_url):
     return ""
 
 
-def is_oxeanimes_series_url(url):
-    from urllib.parse import parse_qs, urlsplit
+def _log_request_diag(route, url, direct_url="", force_single=None, download_playlist=None):
+    from urllib.parse import urlsplit
 
     try:
         parts = urlsplit(url or "")
-        host = (parts.hostname or "").lower().removeprefix("www.")
-        if host != "oxeanimes.com.br" or not parts.path.startswith("/watch-movie"):
-            return False
-        q = parse_qs(parts.query)
-        t = ((q.get("type") or [""])[0]).strip().lower()
-        return bool(q.get("series")) or t in ("series", "serie", "animes")
+        host = (parts.hostname or "").lower()
     except ValueError:
-        return False
+        host = ""
+    if "oxeanimes" not in host and not direct_url:
+        return
+    stem, ext = infer_media_stem_and_ext(direct_url) if direct_url else ("", "")
+    flags = []
+    if force_single is not None:
+        flags.append(f"force_single={bool(force_single)}")
+    if download_playlist is not None:
+        flags.append(f"playlist={bool(download_playlist)}")
+    extra = (" " + " ".join(flags)) if flags else ""
+    print(
+        f"[YTDL] {route} host={host} has_direct={bool(direct_url)} direct_id={stem or 'none'} ext={ext or 'none'}{extra}",
+        flush=True,
+    )
 
 
 class OxeAnimesIE(yt_dlp.extractor.common.InfoExtractor):
@@ -655,14 +669,14 @@ class OxeAnimesIE(yt_dlp.extractor.common.InfoExtractor):
                     break
 
         if not selected:
-            selected = dict(all_episodes[0])
+            raise yt_dlp.utils.ExtractorError(OXEANIMES_NEED_PLAY_MESSAGE, expected=True)
 
         if self.hint_duration:
             selected["duration"] = self.hint_duration
         return selected
 
 
-def enable_http_429_retry(ydl, max_retries=5):
+def enable_http_429_retry(ydl, max_retries=5, on_retry=None):
     """Aguarda Retry-After e retenta automaticamente quando CDNs/R2 retornam HTTP 429 (ex.: R2_BUSY)."""
     import time
     from yt_dlp.networking.exceptions import HTTPError
@@ -685,18 +699,20 @@ def enable_http_429_retry(ydl, max_retries=5):
                     err.response.close()
                 except Exception:
                     pass
+                if on_retry:
+                    on_retry(attempt + 1, max_retries, wait_s)
                 time.sleep(wait_s)
 
     ydl.urlopen = urlopen_with_429_retry
 
 
-def configure_ydl_instance(ydl, direct_url="", page_duration=0, retry_429=False):
+def configure_ydl_instance(ydl, direct_url="", page_duration=0, retry_429=False, on_retry=None):
     oxe_ie = OxeAnimesIE(ydl, hint_direct_url=direct_url, hint_duration=page_duration)
     ie_key = oxe_ie.ie_key()
     ydl._ies = {ie_key: oxe_ie, **ydl._ies}
     ydl._ies_instances[ie_key] = oxe_ie
     if retry_429:
-        enable_http_429_retry(ydl)
+        enable_http_429_retry(ydl, on_retry=on_retry)
 
 
 def build_fallback_metadata(media_url, page_url="", page_title="", page_thumbnail="", page_duration=0):
@@ -821,6 +837,7 @@ def extract_with_fallback(
     page_thumbnail="",
     page_duration=0,
     prepare_path=False,
+    on_retry=None,
 ):
     """
     Tenta extrair/baixar pela URL principal; se o site não for suportado pelo yt-dlp (Unsupported URL),
@@ -835,7 +852,13 @@ def extract_with_fallback(
     )
     try:
         with yt_dlp.YoutubeDL(base_opts) as ydl:
-            configure_ydl_instance(ydl, direct_url=direct_url, page_duration=page_duration, retry_429=download)
+            configure_ydl_instance(
+                ydl,
+                direct_url=direct_url,
+                page_duration=page_duration,
+                retry_429=download,
+                on_retry=on_retry,
+            )
             ydl.add_post_processor(FallbackMetadataPP(ydl, primary_meta), when="pre_process")
             info = ydl.extract_info(url, download=download)
             filename = ydl.prepare_filename(info) if (prepare_path and info) else ""
@@ -888,7 +911,13 @@ def extract_with_fallback(
 
             try:
                 with yt_dlp.YoutubeDL(fb_opts) as ydl_fb:
-                    configure_ydl_instance(ydl_fb, direct_url=direct_url, page_duration=page_duration, retry_429=download)
+                    configure_ydl_instance(
+                        ydl_fb,
+                        direct_url=direct_url,
+                        page_duration=page_duration,
+                        retry_429=download,
+                        on_retry=on_retry,
+                    )
                     ydl_fb.add_post_processor(FallbackMetadataPP(ydl_fb, meta), when="pre_process")
                     info = ydl_fb.extract_info(cand_url, download=download)
                     filename = ydl_fb.prepare_filename(info) if (prepare_path and info) else ""
@@ -1014,6 +1043,20 @@ def run_download(
 
             ydl_opts["post_hooks"] = [premiere_hook]
 
+        def on_http_retry(attempt, max_retries, wait_s):
+            with progress_lock:
+                progress_data[download_id] = {
+                    "download_id": download_id,
+                    "url": url,
+                    "status": "retrying",
+                    "percent": 0,
+                    "is_playlist": download_playlist,
+                    "retry_attempt": attempt,
+                    "retry_max": max_retries,
+                    "retry_wait": wait_s,
+                    "message": f"Servidor ocupado (429), tentando novamente em {wait_s}s... ({attempt}/{max_retries})",
+                }
+
         info, active_logger, prepared_filename, _, effective_url = extract_with_fallback(
             ydl_opts,
             url,
@@ -1025,6 +1068,7 @@ def run_download(
             page_thumbnail=page_thumbnail,
             page_duration=page_duration,
             prepare_path=not download_playlist,
+            on_retry=on_http_retry,
         )
 
         if premiere_errors and not download_playlist:
@@ -1126,6 +1170,8 @@ def get_info():
     if not url:
         return jsonify({"error": "URL não informada"}), 400
 
+    _log_request_diag("/info", url, direct_url=direct_url, force_single=force_single)
+
     temp_cookie_path = None
     effective_url = url
     try:
@@ -1140,9 +1186,8 @@ def get_info():
             elif browser_cookies:
                 opts["cookiesfrombrowser"] = (browser_cookies,)
 
-        # 1. Detecção rápida de playlist quando aplicável
-        oxe_series = is_oxeanimes_series_url(url)
-        is_playlist_candidate = ("list=" in url or "/playlist" in url or oxe_series)
+        # 1. Detecção rápida de playlist quando aplicável (não inclui oxeanimes: lá o foco é o episódio em reprodução na aba)
+        is_playlist_candidate = ("list=" in url or "/playlist" in url)
         if is_playlist_candidate and not force_single:
             ydl_opts_flat = {
                 "extract_flat": True,
@@ -1162,7 +1207,7 @@ def get_info():
                     if info.get("_type") == "playlist" or info.get("entries"):
                         entries = list(info.get("entries") or [])
                         playlist_count = info.get("playlist_count") or len(entries)
-                        has_single_video = oxe_series or bool(re.search(r"(?:[?&]v=|youtu\.be/|/shorts/)([a-zA-Z0-9_-]{11})", url))
+                        has_single_video = bool(re.search(r"(?:[?&]v=|youtu\.be/|/shorts/)([a-zA-Z0-9_-]{11})", url))
 
                         thumbnail = ""
                         if entries and entries[0]:
@@ -1246,6 +1291,7 @@ def get_info():
             "error": message,
             "temporary_link": message == TEMPORARY_LINK_MESSAGE,
             "unsupported_url": message == UNSUPPORTED_SITE_MESSAGE,
+            "need_play": message == OXEANIMES_NEED_PLAY_MESSAGE,
         }), 400
     finally:
         remove_temp_file(temp_cookie_path)
@@ -1279,6 +1325,8 @@ def start_download():
 
     if not url:
         return jsonify({"error": "URL não informada"}), 400
+
+    _log_request_diag("/download", url, direct_url=direct_url, download_playlist=download_playlist)
 
     if not os.path.isdir(output_dir):
         try:
@@ -1327,7 +1375,7 @@ def get_progress(download_id):
 
 @app.route("/downloads/active")
 def get_active_downloads():
-    active_statuses = {"starting", "downloading", "item_finished", "remuxing"}
+    active_statuses = {"starting", "downloading", "item_finished", "remuxing", "retrying"}
     with progress_lock:
         active = [
             {"download_id": did, **info}

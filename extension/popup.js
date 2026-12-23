@@ -266,7 +266,7 @@ async function fetchInfo(forceSingle = null) {
 
     const data = await res.json();
     if (data.error) {
-      infoTitle.textContent = (data.temporary_link || data.unsupported_url)
+      infoTitle.textContent = (data.temporary_link || data.unsupported_url || data.need_play)
         ? data.error
         : "Não foi possível ler metadados.";
       infoDuration.textContent =
@@ -343,7 +343,16 @@ async function fetchInfo(forceSingle = null) {
 }
 
 function renderProgressData(data) {
-  if (!data || data.status === "not_found") return;
+  if (!data) return;
+  if (data.status === "not_found") {
+    stopUiPolling();
+    btnDownload.disabled = false;
+    progressBox.classList.remove("visible");
+    progressCurrentItem.style.display = "none";
+    metaPlaylistProgress.style.display = "none";
+    chrome.storage.local.remove("activeDownload");
+    return;
+  }
 
   progressBox.classList.add("visible");
 
@@ -380,6 +389,11 @@ function renderProgressData(data) {
     progressPct.textContent = `${data.percent ?? 100}%`;
     metaSpeed.textContent = "—";
     metaEta.textContent = "—";
+  } else if (data.status === "retrying") {
+    btnDownload.disabled = true;
+    progressStat.textContent = data.message || "Servidor ocupado (429), tentando novamente...";
+    metaSpeed.textContent = "—";
+    metaEta.textContent = data.retry_wait ? `${data.retry_wait}s` : "—";
   } else if (data.status === "starting") {
     btnDownload.disabled = true;
     progressStat.textContent = data.is_playlist ? "Iniciando playlist..." : "Iniciando...";
@@ -636,7 +650,7 @@ btnDownload.addEventListener("click", async () => {
   // 3. Reconecta caso já exista download em andamento em segundo plano
   if (prefs.activeDownload && prefs.activeDownload.download_id) {
     const st = prefs.activeDownload.status;
-    if (["starting", "downloading", "item_finished", "remuxing"].includes(st)) {
+    if (["starting", "downloading", "item_finished", "remuxing", "retrying"].includes(st)) {
       renderProgressData(prefs.activeDownload);
       startUiPolling(prefs.activeDownload.download_id);
     }
